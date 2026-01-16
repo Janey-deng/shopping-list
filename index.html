@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=750, user-scalable=no, target-densitydpi=device-dpi">
+    <title>专属购物清单</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @font-face {
+            font-family: 'PingFang SC';
+            src: local('PingFang SC');
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #ededed;
+            font-family: 'PingFang SC', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+        }
+        .wechat-sans {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .clickable:active {
+            transform: scale(0.98);
+            opacity: 0.9;
+        }
+        .product-scroll-area {
+            mask-image: linear-gradient(to right, transparent, black 48px, black calc(100% - 48px), transparent);
+            -webkit-mask-image: linear-gradient(to right, transparent, black 48px, black calc(100% - 48px), transparent);
+        }
+        .dot {
+            width: 8px;
+            height: 8px;
+            background-color: rgba(0, 0, 0, 0.1);
+            border-radius: 9999px;
+            transition: all 0.3s ease;
+        }
+        .dot.active {
+            width: 24px;
+            background-color: rgba(0, 0, 0, 0.3);
+        }
+        /* 半屏弹窗样式 */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .modal-container {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            margin: 0 auto;
+            width: 750px;
+            max-height: calc(75vh + 120px);
+            background-color: #f5f5f5;
+            border-radius: 24px 24px 0 0;
+            z-index: 1001;
+            transform: translateY(100%);
+            transition: transform 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+        .modal-container.active {
+            transform: translateY(0);
+        }
+        .modal-header {
+            padding: 32px 32px 24px;
+            background-color: #f5f5f5;
+            border-radius: 24px 24px 0 0;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        .modal-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 24px 40px;
+        }
+        .product-card-horizontal {
+            display: flex;
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 16px;
+            gap: 20px;
+        }
+        .product-card-horizontal:active {
+            background: #fafafa;
+        }
+        /* 负反馈气泡框样式 */
+        .feedback-bubble {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            margin-top: 8px;
+            width: 320px;
+            background: #333333;
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            z-index: 100;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-10px);
+            transition: all 0.2s ease;
+        }
+        .feedback-bubble.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+        .feedback-bubble::before {
+            content: '';
+            position: absolute;
+            top: -8px;
+            right: 12px;
+            width: 0;
+            height: 0;
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+            border-bottom: 8px solid #333333;
+        }
+        .feedback-tag {
+            display: inline-block;
+            padding: 8px 16px;
+            border: 1px solid #555555;
+            border-radius: 20px;
+            font-size: 22px;
+            color: #ffffff;
+            background: transparent;
+            margin: 6px 8px 6px 0;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .feedback-tag.selected {
+            border-color: #07c160;
+            background-color: rgba(7, 193, 96, 0.2);
+            color: #07c160;
+        }
+        .feedback-tag:active {
+            transform: scale(0.95);
+        }
+        .card-hidden {
+            opacity: 0;
+            max-height: 0;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="flex justify-center">
+    <div class="w-[750px] min-h-screen bg-[#ededed] relative overflow-x-hidden pb-[100px]">
+        <!-- 头部背景圆圈 -->
+        <div class="absolute left-[515px] top-[-183px] w-[436px] h-[436px] rounded-full bg-gradient-to-br from-[#FFE4B5]/40 to-[#FFD700]/20 pointer-events-none blur-[2px]"></div>
+        <div class="absolute left-[-222px] top-[-224px] w-[400px] h-[400px] rounded-full bg-gradient-to-br from-[#E0F7FA]/50 to-[#B2EBF2]/30 pointer-events-none blur-[2px]"></div>
+        <div class="absolute left-[223px] top-[-266px] w-[400px] h-[400px] rounded-full bg-gradient-to-br from-[#F3E5F5]/40 to-[#E1BEE7]/20 pointer-events-none blur-[2px]"></div>
+
+        <!-- 头部导航栏 -->
+        <header class="relative w-full h-[176px] flex flex-col pt-[20px]">
+            <div class="flex justify-between items-center px-[56px] pr-[48px] h-[44px]">
+                <span class="text-[30px] font-medium text-black/90">14:30</span>
+                <div class="flex items-center gap-[6px]">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2z" fill="#333"/><path d="M9 16V8l8 4-8 4z" fill="white"/></svg>
+                        <div class="flex gap-[2px]">
+                            <div class="w-[5px] h-[11px] bg-black rounded-[1px]"></div>
+                            <div class="w-[5px] h-[11px] bg-black rounded-[1px]"></div>
+                            <div class="w-[5px] h-[11px] bg-black rounded-[1px]"></div>
+                            <div class="w-[5px] h-[11px] bg-black/30 rounded-[1px]"></div>
+                        </div>
+                        <svg width="20" height="14" viewBox="0 0 24 16" fill="none"><path d="M1 5c0-1.1.9-2 2-2h5l2-2h8c1.1 0 2 .9 2 2v10c0 1.1-.9 2-2 2H3c-1.1 0-2-.9-2-2V5z" fill="#333"/><path d="M21 6v6l3-3-3-3z" fill="#333"/></svg>
+                    </div>
+            </div>
+            <div class="relative flex items-center px-[16px] mt-[34px] h-[64px]">
+                <div class="w-[64px] h-[64px] flex items-center justify-center clickable">
+                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M31 38L17 24L31 10" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <h1 class="absolute left-1/2 -translate-x-1/2 text-[32px] font-medium text-black/90">专属购物清单</h1>
+                <div class="clickable ml-auto flex items-center gap-[8px] bg-black/5 rounded-full px-[20px] py-[12px]">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="12" r="2" fill="#666"/><circle cx="12" cy="12" r="2" fill="#666"/><circle cx="19" cy="12" r="2" fill="#666"/></svg>
+                    </div>
+            </div>
+        </header>
+
+        <!-- AI提示 -->
+        <div class="flex justify-center mt-[8px]">
+            <div class="bg-black/5 rounded-full px-[24px] py-[16px] flex items-center gap-[8px]">
+                <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="text-[22px] text-[#999]">根据你的消费偏好，AI为你推荐专属清单</span>
+            </div>
+        </div>
+
+        <!-- 专题卡片 -->
+        <main id="deals-card" class="mx-[16px] mt-[32px] relative rounded-[32px] overflow-hidden transition-all duration-300" style="background: linear-gradient(135deg, #FFF9E6 0%, #FFE4B5 50%, #FFECD2 100%);">
+            <div class="pt-[40px] pb-[40px]">
+                <!-- 标题区 -->
+                <div class="px-[32px] flex justify-between items-start">
+                    <div>
+                        <div class="text-[32px] font-medium text-black/90 mb-[12px] flex items-center gap-[4px]">
+                            <span>💥</span> 不能错过的捡漏神价
+                        </div>
+                        <div class="text-[40px] font-semibold text-black/90 leading-tight">你买过的商品降降降...降价啦！</div>
+                    </div>
+                    <div class="relative">
+                        <div class="card-close-btn w-[36px] h-[24px] border border-[#e0e0e0] rounded-full flex items-center justify-center mt-[4px] clickable cursor-pointer" data-card="deals-card">
+                            <svg class="w-[10px] h-[10px]" viewBox="0 0 12 12" fill="none"><path d="M9 3L3 9M3 3l6 6" stroke="#999" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        </div>
+                        <div class="feedback-bubble" data-card="deals-card">
+                            <div class="text-[24px] text-white font-medium mb-[16px]">不喜欢的原因</div>
+                            <div class="flex flex-wrap">
+                                <span class="feedback-tag">推荐的口味不喜欢</span>
+                                <span class="feedback-tag">价格不合适</span>
+                                <span class="feedback-tag">提现券太少了</span>
+                                <span class="feedback-tag">不需要这类商品</span>
+                            </div>
+                            <div class="flex justify-end mt-[16px]">
+                                <button class="feedback-confirm bg-[#07c160] text-white text-[24px] px-[32px] py-[12px] rounded-[8px]">确定</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 推荐理由 -->
+                <div class="mx-[32px] mt-[32px] h-[80px] bg-gradient-to-r from-[#f0f0f0] to-[#f0f0f0]/30 rounded-[16px] flex items-center px-[24px] gap-[12px]">
+                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#999" stroke-width="2"/><path d="M8 12h8M12 8v8" stroke="#999" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span class="text-[22px] text-[#999]">你买过的12个商品，比上次购买价更低</span>
+                </div>
+
+                <!-- 商品展示区 (5个商品，带渐隐效果) -->
+                <div class="relative mt-[40px] overflow-hidden">
+                    <div id="product-list" class="product-scroll-area flex gap-[16px] overflow-x-auto no-scrollbar px-[32px]" style="scroll-behavior: smooth;">
+                        
+                        <!-- 商品1 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1556679343-c7306c1976bc?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="乌龙茶">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]">三得利乌龙茶无糖乌龙茶500ml*15瓶0...</div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥54</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥46.5</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-14%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">700提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 商品2 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1558160074-4d7d8bdf4256?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="黄皮油柑">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">淡马茶坊</span> <span class="text-[#dedede] font-light">|</span> <span class="text-black font-medium">黄皮双榨油柑王兑换券·1张</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥28</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥23.8</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-16%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">500提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 商品3 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1559742811-822873691df8?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="龙虾套餐">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">探唐烧烤</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">锡纸波士顿龙虾单人套餐</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥128</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥99.0</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-23%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">500提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 商品4 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1611080626919-7cf5a9dbab5b?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="榴莲">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]">新鲜进口金枕头榴莲 2-3kg/个精选...</div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥199</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥158</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-21%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">1200提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 商品5 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="奥利奥饼干">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]">奥利奥夹心饼干家庭装 388g超值...</div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥22.5</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥18.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-16%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">300提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 轮播指示器 -->
+                <div id="indicator" class="flex justify-center mt-[24px] gap-[8px] items-center">
+                    <div class="dot active"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+
+                <!-- 查看更多按钮 -->
+                <div class="mt-[32px] flex justify-center">
+                    <div id="btn-more-deals" class="bg-[#f7f7f7] rounded-[8px] px-[40px] py-[23px] flex items-center gap-[4px] w-[320px] justify-center clickable cursor-pointer">
+                        <span class="text-[26px] text-[#999]">查看更多降价商品</span>
+                        <svg class="w-[26px] h-[26px]" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 咖啡推荐卡片 -->
+        <div id="coffee-card" class="mx-[16px] mt-[24px] relative rounded-[32px] overflow-hidden bg-white transition-all duration-300">
+            <div class="pt-[40px] pb-[40px]">
+                <!-- 标题区 -->
+                <div class="px-[32px] flex justify-between items-start">
+                    <div>
+                        <div class="text-[32px] font-medium text-black/90 mb-[12px] flex items-center gap-[4px]">
+                            <span>☕</span> 下午犯困？
+                        </div>
+                        <div class="text-[40px] font-semibold text-black/90 leading-tight">偷个小懒，来杯咖啡提提神</div>
+                    </div>
+                    <div class="relative">
+                        <div class="card-close-btn w-[36px] h-[24px] border border-[#e0e0e0] rounded-full flex items-center justify-center mt-[4px] clickable cursor-pointer" data-card="coffee-card">
+                            <svg class="w-[10px] h-[10px]" viewBox="0 0 12 12" fill="none"><path d="M9 3L3 9M3 3l6 6" stroke="#999" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        </div>
+                        <div class="feedback-bubble" data-card="coffee-card">
+                            <div class="text-[24px] text-white font-medium mb-[16px]">不喜欢的原因</div>
+                            <div class="flex flex-wrap">
+                                <span class="feedback-tag">推荐的口味不喜欢</span>
+                                <span class="feedback-tag">价格不合适</span>
+                                <span class="feedback-tag">提现券太少了</span>
+                                <span class="feedback-tag">不需要这类商品</span>
+                            </div>
+                            <div class="flex justify-end mt-[16px]">
+                                <button class="feedback-confirm bg-[#07c160] text-white text-[24px] px-[32px] py-[12px] rounded-[8px]">确定</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 推荐理由 -->
+                <div class="mx-[32px] mt-[32px] h-[80px] bg-gradient-to-r from-[#f0f0f0] to-[#f0f0f0]/30 rounded-[16px] flex items-center px-[24px] gap-[12px]">
+                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#999" stroke-width="2"/><path d="M8 12h8M12 8v8" stroke="#999" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span class="text-[22px] text-[#999]">你常在14:00-15:00期间点咖啡</span>
+                </div>
+
+                <!-- 商品展示区 -->
+                <div class="relative mt-[40px] overflow-hidden">
+                    <div id="coffee-list" class="product-scroll-area flex gap-[16px] overflow-x-auto no-scrollbar px-[32px]" style="scroll-behavior: smooth;">
+                        
+                        <!-- 咖啡商品1 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white flex items-center justify-center">
+                                <img src="https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="咖啡">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">星巴克</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">美式咖啡中杯兑换券</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥32</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥25.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-19%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">400提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 咖啡商品2 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="拿铁">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">瑞幸咖啡</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">生椰拿铁中杯兑换券</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥18</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥13.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-23%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">300提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 咖啡商品3 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1559496417-e7f25cb247f3?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="冷萃">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]">雀巢金牌速溶咖啡 100g罐装...</div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥68</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥52.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-22%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">800提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 咖啡商品4 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="冰咖啡">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">Manner</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">冰美式大杯兑换券</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥20</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥15.0</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-25%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">250提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 咖啡商品5 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="卡布奇诺">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]">三顿半精品冻干咖啡 18颗超值装...</div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥128</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥99.0</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-23%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">1500提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 轮播指示器 -->
+                <div id="coffee-indicator" class="flex justify-center mt-[24px] gap-[8px] items-center">
+                    <div class="dot active"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+
+                <!-- 查看更多按钮 -->
+                <div class="mt-[32px] flex justify-center">
+                    <div id="btn-more-coffee" class="bg-[#f7f7f7] rounded-[8px] px-[40px] py-[23px] flex items-center gap-[4px] w-[320px] justify-center clickable cursor-pointer">
+                        <span class="text-[26px] text-[#999]">查看更多咖啡好物</span>
+                        <svg class="w-[26px] h-[26px]" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 轻食沙拉推荐卡片 -->
+        <div id="salad-card" class="mx-[16px] mt-[24px] relative rounded-[32px] overflow-hidden bg-white transition-all duration-300">
+            <div class="pt-[40px] pb-[40px]">
+                <!-- 标题区 -->
+                <div class="px-[32px] flex justify-between items-start">
+                    <div>
+                        <div class="text-[32px] font-medium text-black/90 mb-[12px] flex items-center gap-[4px]">
+                            <span>🏋️</span> 健身星人的福利
+                        </div>
+                        <div class="text-[40px] font-semibold text-black/90 leading-tight">营养又不发胖的轻食晚餐</div>
+                    </div>
+                    <div class="relative">
+                        <div class="card-close-btn w-[36px] h-[24px] border border-[#e0e0e0] rounded-full flex items-center justify-center mt-[4px] clickable cursor-pointer" data-card="salad-card">
+                            <svg class="w-[10px] h-[10px]" viewBox="0 0 12 12" fill="none"><path d="M9 3L3 9M3 3l6 6" stroke="#999" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        </div>
+                        <div class="feedback-bubble" data-card="salad-card">
+                            <div class="text-[24px] text-white font-medium mb-[16px]">不喜欢的原因</div>
+                            <div class="flex flex-wrap">
+                                <span class="feedback-tag">推荐的口味不喜欢</span>
+                                <span class="feedback-tag">价格不合适</span>
+                                <span class="feedback-tag">提现券太少了</span>
+                                <span class="feedback-tag">不需要这类商品</span>
+                            </div>
+                            <div class="flex justify-end mt-[16px]">
+                                <button class="feedback-confirm bg-[#07c160] text-white text-[24px] px-[32px] py-[12px] rounded-[8px]">确定</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 推荐理由 -->
+                <div class="mx-[32px] mt-[32px] h-[80px] bg-gradient-to-r from-[#f0f0f0] to-[#f0f0f0]/30 rounded-[16px] flex items-center px-[24px] gap-[12px]">
+                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="#999" stroke-width="2"/><path d="M8 12h8M12 8v8" stroke="#999" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span class="text-[22px] text-[#999]">你过去7天有4天都在坚持轻食，太自律了！</span>
+                </div>
+
+                <!-- 商品展示区 -->
+                <div class="relative mt-[40px] overflow-hidden">
+                    <div id="salad-list" class="product-scroll-area flex gap-[16px] overflow-x-auto no-scrollbar px-[32px]" style="scroll-behavior: smooth;">
+                        
+                        <!-- 沙拉商品1 - 蔬菜沙拉 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="蔬菜沙拉">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">沙野轻食</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">凯撒鸡胸沙拉套餐</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥38</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥29.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-21%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">500提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 沙拉商品2 - 三明治 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="三明治">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">Subway</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">金枪鱼全麦三明治套餐</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥42</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥32.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-22%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">550提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 沙拉商品3 - 果蔬汁 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1622597467836-f3285f2131b8?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="果蔬汁">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]">NFC鲜榨果蔬汁 300ml*6瓶 混合装...</div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥68</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥52.0</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-24%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">800提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 沙拉商品4 - 酸奶碗 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1488477181946-6428a0291777?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="酸奶碗">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]"><span class="text-[#9C5601]">乐纯</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">希腊酸奶水果碗早餐杯</span></div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥28</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥19.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-29%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">350提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 沙拉商品5 - 鸡胸肉 -->
+                        <div class="w-[280px] shrink-0 bg-[#f7f7f7] rounded-[16px] overflow-hidden pb-[20px] clickable">
+                            <div class="w-[280px] h-[280px] bg-white">
+                                <img src="https://images.unsplash.com/photo-1532550907401-a500c9a57435?w=280&h=280&fit=crop&q=80" class="w-full h-full object-cover" alt="鸡胸肉">
+                            </div>
+                            <div class="px-[16px] mt-[20px]">
+                                <div class="text-[26px] font-medium text-[#333] line-clamp-2 h-[68px] leading-[34px]">低脂鸡胸肉即食代餐 100g*10袋...</div>
+                                <div class="mt-[20px] text-[26px] text-[#999]">上次购买价 <span class="wechat-sans text-[28px]">¥89</span></div>
+                                <div class="mt-[8px] flex items-end gap-[4px]">
+                                    <span class="text-[26px] text-[#ff0000] font-medium leading-none">现价</span>
+                                    <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥69.9</span>
+                                    <div class="bg-[#ffd2cd]/70 rounded-[3px] px-[4px] py-[2px] text-[22px] text-[#ff0000] font-medium leading-none">-21%</div>
+                                </div>
+                                <div class="mt-[16px] flex items-center h-[34px]">
+                                    <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[22px] text-white">约得</div>
+                                    <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[24px] text-[#07c160] font-semibold bg-[#E6F9EF]">1000提现券</div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 轮播指示器 -->
+                <div id="salad-indicator" class="flex justify-center mt-[24px] gap-[8px] items-center">
+                    <div class="dot active"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+
+                <!-- 查看更多按钮 -->
+                <div class="mt-[32px] flex justify-center">
+                    <div id="btn-more-salad" class="bg-[#f7f7f7] rounded-[8px] px-[40px] py-[23px] flex items-center gap-[4px] w-[320px] justify-center clickable cursor-pointer">
+                        <span class="text-[26px] text-[#999]">查看更多轻食好物</span>
+                        <svg class="w-[26px] h-[26px]" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 更多推荐 -->
+        <section class="mt-[48px] px-[24px]">
+            <div class="text-[26px] text-[#999] mb-[24px] pl-[24px]">更多推荐</div>
+            <div class="flex flex-col gap-[16px] items-start">
+                <div id="btn-more-vitamin" class="bg-white rounded-[24px] px-[32px] py-[27px] inline-flex items-center gap-[4px] clickable cursor-pointer">
+                    <span class="text-[26px] text-[#333]">🍉 天气干燥，急需维C超人</span>
+                    <svg class="w-[26px] h-[26px]" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+                <div id="btn-more-dessert" class="bg-white rounded-[24px] px-[32px] py-[27px] inline-flex items-center gap-[4px] clickable cursor-pointer">
+                    <span class="text-[26px] text-[#333]">🍰 午后时光，来点甜甜的下午茶</span>
+                    <svg class="w-[26px] h-[26px]" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+            </div>
+        </section>
+
+        <!-- 底部指示条 -->
+        <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-[750px] h-[68px] flex justify-center items-end pb-[16px] pointer-events-none">
+            <div class="w-[268px] h-[10px] bg-black rounded-full"></div>
+        </div>
+    </div>
+
+    <!-- 半屏弹窗 -->
+    <div id="modal-overlay" class="modal-overlay"></div>
+    <div id="modal-container" class="modal-container">
+        <div class="modal-header">
+            <div class="relative flex items-center justify-center">
+                <h2 id="modal-title" class="text-[34px] font-medium text-black/90">咖啡推荐</h2>
+                <button id="modal-close" type="button" class="absolute right-0 top-1/2 -translate-y-1/2 w-[64px] h-[64px] flex items-center justify-center clickable cursor-pointer z-[20]" style="touch-action: manipulation;">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M18 6L6 18M6 6L18 18" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <div id="modal-content" class="modal-content">
+            <!-- 商品列表将通过 JS 动态填充 -->
+        </div>
+    </div>
+
+    <script>
+        // 通用轮播指示器联动函数
+        function setupCarousel(listId, indicatorId, totalItems) {
+            const list = document.getElementById(listId);
+            const dots = document.querySelectorAll('#' + indicatorId + ' .dot');
+            const itemWidth = 280 + 16; // 商品宽度 + 间距
+
+            function updateIndicator() {
+                const scrollLeft = list.scrollLeft;
+                const maxScrollLeft = list.scrollWidth - list.clientWidth;
+                
+                // 如果滚动到接近末尾（距离末尾小于半个商品宽度），则定位到最后一个
+                let activeIndex;
+                if (maxScrollLeft - scrollLeft < itemWidth / 2) {
+                    activeIndex = totalItems - 1;
+                } else {
+                    activeIndex = Math.round(scrollLeft / itemWidth);
+                    activeIndex = Math.max(0, Math.min(activeIndex, totalItems - 1));
+                }
+                
+                dots.forEach((dot, index) => {
+                    if (index === activeIndex) {
+                        dot.classList.add('active');
+                    } else {
+                        dot.classList.remove('active');
+                    }
+                });
+            }
+
+            list.addEventListener('scroll', updateIndicator);
+
+            dots.forEach((dot, index) => {
+                dot.addEventListener('click', () => {
+                    // 如果是最后一个点，滚动到最末尾
+                    if (index === totalItems - 1) {
+                        list.scrollTo({
+                            left: list.scrollWidth - list.clientWidth,
+                            behavior: 'smooth'
+                        });
+                    } else {
+                        list.scrollTo({
+                            left: index * itemWidth,
+                            behavior: 'smooth'
+                        });
+                    }
+                });
+                dot.style.cursor = 'pointer';
+            });
+
+            updateIndicator();
+        }
+
+        // 初始化三个卡片的轮播
+        setupCarousel('product-list', 'indicator', 5);
+        setupCarousel('coffee-list', 'coffee-indicator', 5);
+        setupCarousel('salad-list', 'salad-indicator', 5);
+
+        // 弹窗商品数据
+        const modalData = {
+            deals: {
+                title: '降价好物推荐',
+                products: [
+                    { brand: "Peet's Coffee皮爷咖啡", name: '芝士分子拿铁标杯', delivery: '配送35分钟', price: 27.2, originalPrice: 42, coupon: 500, img: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=200&h=200&fit=crop&q=80' },
+                    { brand: '三得利', name: '无糖乌龙茶 500ml*15瓶', delivery: '配送45分钟', price: 46.5, originalPrice: 54, coupon: 800, img: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?w=200&h=200&fit=crop&q=80' },
+                    { brand: '农夫山泉', name: '东方树叶茉莉花茶 500ml*6', delivery: '配送30分钟', price: 28.9, originalPrice: 35, coupon: 450, img: 'https://images.unsplash.com/photo-1558160074-4d7d8bdf4256?w=200&h=200&fit=crop&q=80' },
+                    { brand: '金龙鱼', name: '稻花香大米 5kg装', delivery: '配送60分钟', price: 49.9, originalPrice: 68, coupon: 800, img: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=200&h=200&fit=crop&q=80' },
+                    { brand: '蒙牛', name: '纯甄酸奶 200g*12盒', delivery: '配送25分钟', price: 39.9, originalPrice: 52, coupon: 650, img: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=200&h=200&fit=crop&q=80' },
+                    { brand: '奥利奥', name: '夹心饼干巧克力味 388g', delivery: '配送20分钟', price: 15.9, originalPrice: 22, coupon: 300, img: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=200&h=200&fit=crop&q=80' }
+                ]
+            },
+            coffee: {
+                title: '咖啡推荐',
+                products: [
+                    { brand: "Peet's Coffee皮爷咖啡", name: '芝士分子拿铁标杯', delivery: '配送35分钟', price: 27.2, originalPrice: 42, coupon: 500, img: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=200&h=200&fit=crop&q=80' },
+                    { brand: 'COSTA COFFEE', name: '美式可颂人气特惠套餐兑换券·1张', delivery: '配送26分钟', price: 25.9, originalPrice: 32, coupon: 300, img: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=200&h=200&fit=crop&q=80' },
+                    { brand: '星巴克', name: '【单杯可送】红茶咖啡拿铁鸳鸯(大杯)兑换券', delivery: '配送15分钟', price: 30.4, originalPrice: 52, coupon: 400, img: 'https://images.unsplash.com/photo-1497935586351-b67a49e012bf?w=200&h=200&fit=crop&q=80' },
+                    { brand: 'M Stand', name: '美式咖啡双杯兑换券·1张', delivery: '配送35分钟', price: 27.9, originalPrice: 62, coupon: 400, img: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=200&h=200&fit=crop&q=80' },
+                    { brand: '瑞幸咖啡', name: '生椰拿铁中杯兑换券', delivery: '配送18分钟', price: 13.9, originalPrice: 18, coupon: 300, img: 'https://images.unsplash.com/photo-1559496417-e7f25cb247f3?w=200&h=200&fit=crop&q=80' },
+                    { brand: 'Manner', name: '冰美式大杯兑换券', delivery: '配送22分钟', price: 15.0, originalPrice: 20, coupon: 250, img: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=200&h=200&fit=crop&q=80' }
+                ]
+            },
+            salad: {
+                title: '轻食沙拉推荐',
+                products: [
+                    { brand: '沙野轻食', name: '果蔬沙拉三明治兑换券·1张', delivery: '配送25分钟', price: 29.9, originalPrice: 38, coupon: 500, img: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=200&h=200&fit=crop&q=80' },
+                    { brand: 'Subway', name: '金枪鱼全麦三明治套餐', delivery: '配送20分钟', price: 32.9, originalPrice: 42, coupon: 550, img: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=200&h=200&fit=crop&q=80' },
+                    { brand: '超级碗', name: '牛油果虾仁沙拉大份', delivery: '配送30分钟', price: 42.0, originalPrice: 52, coupon: 700, img: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200&h=200&fit=crop&q=80' },
+                    { brand: '乐纯', name: '希腊酸奶水果碗早餐杯', delivery: '配送15分钟', price: 19.9, originalPrice: 28, coupon: 350, img: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=200&h=200&fit=crop&q=80' },
+                    { brand: 'Wagas', name: '凯撒鸡肉沙拉套餐', delivery: '配送28分钟', price: 45.9, originalPrice: 58, coupon: 750, img: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=200&h=200&fit=crop&q=80' },
+                    { brand: '新元素', name: '低脂鸡胸肉沙拉碗', delivery: '配送32分钟', price: 38.9, originalPrice: 48, coupon: 600, img: 'https://images.unsplash.com/photo-1532550907401-a500c9a57435?w=200&h=200&fit=crop&q=80' }
+                ]
+            },
+            vitamin: {
+                title: '维C水果推荐',
+                products: [
+                    { brand: '百果园', name: '赣南脐橙 5斤装 新鲜直达', delivery: '配送45分钟', price: 29.9, originalPrice: 42, coupon: 500, img: 'https://images.unsplash.com/photo-1547514701-42782101795e?w=200&h=200&fit=crop&q=80' },
+                    { brand: '佳沛', name: '新西兰奇异果 12个装 金果', delivery: '配送30分钟', price: 59.9, originalPrice: 78, coupon: 800, img: 'https://images.unsplash.com/photo-1585059895524-72359e06133a?w=200&h=200&fit=crop&q=80' },
+                    { brand: '都乐', name: '菲律宾香蕉 2kg装 进口', delivery: '配送25分钟', price: 19.9, originalPrice: 28, coupon: 350, img: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=200&h=200&fit=crop&q=80' },
+                    { brand: '鲜丰水果', name: '海南金煌芒果 5斤装', delivery: '配送50分钟', price: 39.9, originalPrice: 52, coupon: 650, img: 'https://images.unsplash.com/photo-1553279768-865429fa0078?w=200&h=200&fit=crop&q=80' },
+                    { brand: '果然优', name: '红心火龙果 4个装 越南进口', delivery: '配送35分钟', price: 25.9, originalPrice: 35, coupon: 450, img: 'https://images.unsplash.com/photo-1527325678964-54921661f888?w=200&h=200&fit=crop&q=80' },
+                    { brand: '易果生鲜', name: '云南蓝莓 4盒装 125g/盒', delivery: '配送40分钟', price: 49.9, originalPrice: 68, coupon: 750, img: 'https://images.unsplash.com/photo-1498557850523-fd3d118b962e?w=200&h=200&fit=crop&q=80' }
+                ]
+            },
+            dessert: {
+                title: '下午茶甜点推荐',
+                products: [
+                    { brand: '奈雪的茶', name: '霸气芝士草莓+软欧包套餐', delivery: '配送20分钟', price: 35.9, originalPrice: 48, coupon: 600, img: 'https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=200&h=200&fit=crop&q=80' },
+                    { brand: '好利来', name: '半熟芝士蛋糕 6枚装', delivery: '配送25分钟', price: 42.0, originalPrice: 56, coupon: 700, img: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=200&h=200&fit=crop&q=80' },
+                    { brand: '星巴克', name: '提拉米苏蛋糕+拿铁套餐', delivery: '配送15分钟', price: 52.0, originalPrice: 68, coupon: 850, img: 'https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=200&h=200&fit=crop&q=80' },
+                    { brand: '喜茶', name: '多肉葡萄+芋泥波波套餐', delivery: '配送22分钟', price: 38.9, originalPrice: 52, coupon: 650, img: 'https://images.unsplash.com/photo-1527661591475-527312dd65f5?w=200&h=200&fit=crop&q=80' },
+                    { brand: '鲍师傅', name: '肉松小贝 6个装 招牌款', delivery: '配送30分钟', price: 28.9, originalPrice: 38, coupon: 500, img: 'https://images.unsplash.com/photo-1558326567-98ae2405596b?w=200&h=200&fit=crop&q=80' },
+                    { brand: '85度C', name: '原味拿破仑蛋糕 2块装', delivery: '配送18分钟', price: 22.9, originalPrice: 32, coupon: 400, img: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=200&h=200&fit=crop&q=80' }
+                ]
+            }
+        };
+
+        // 弹窗控制
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalContainer = document.getElementById('modal-container');
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        const modalClose = document.getElementById('modal-close');
+
+        function openModal(type) {
+            const data = modalData[type];
+            modalTitle.textContent = data.title;
+            
+            // 生成商品列表 HTML
+            let html = '';
+            data.products.forEach(product => {
+                const discount = Math.round((1 - product.price / product.originalPrice) * 100);
+                html += `
+                    <div class="product-card-horizontal">
+                        <div class="w-[224px] h-[224px] shrink-0 rounded-[12px] overflow-hidden bg-[#f5f5f5]">
+                            <img src="${product.img}" class="w-full h-full object-cover" alt="${product.name}">
+                        </div>
+                        <div class="flex-1 flex flex-col justify-between py-[4px]">
+                            <div>
+                                <div class="text-[26px] font-medium text-[#333] leading-[36px]">
+                                    <span class="text-[#9C5601]">${product.brand}</span> <span class="text-[#dedede] font-light">|</span> <span class="font-medium">${product.name}</span>
+                                </div>
+                                <div class="text-[22px] text-[#999] mt-[8px]">${product.delivery}</div>
+                            </div>
+                            <div class="flex items-end justify-between">
+                                <div>
+                                    <div class="flex items-baseline gap-[8px]">
+                                        <span class="wechat-sans text-[36px] text-[#ff0000] font-bold leading-none">¥${product.price}</span>
+                                        <span class="wechat-sans text-[24px] text-[#999] line-through">¥${product.originalPrice}</span>
+                                    </div>
+                                    <div class="mt-[8px] flex items-center h-[32px]">
+                                        <div class="bg-[#07c160] rounded-l-[4px] px-[8px] h-full flex items-center text-[20px] text-white">约得</div>
+                                        <div class="rounded-r-[4px] px-[8px] h-full flex items-center text-[22px] text-[#07c160] font-semibold bg-[#E6F9EF]">${product.coupon}提现券</div>
+                                    </div>
+                                </div>
+                                <div class="bg-[#FFF3C2] rounded-[8px] w-[184px] h-[68px] flex items-center justify-center clickable cursor-pointer">
+                                    <span class="text-[26px] text-[#B94D00] font-bold">去下单</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            modalContent.innerHTML = html;
+            modalOverlay.classList.add('active');
+            modalContainer.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            modalOverlay.classList.remove('active');
+            modalContainer.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        // 绑定事件
+        modalOverlay.addEventListener('click', closeModal);
+        modalClose.addEventListener('click', closeModal);
+
+        document.getElementById('btn-more-deals').addEventListener('click', () => openModal('deals'));
+        document.getElementById('btn-more-coffee').addEventListener('click', () => openModal('coffee'));
+        document.getElementById('btn-more-salad').addEventListener('click', () => openModal('salad'));
+        document.getElementById('btn-more-vitamin').addEventListener('click', () => openModal('vitamin'));
+        document.getElementById('btn-more-dessert').addEventListener('click', () => openModal('dessert'));
+
+        // 负反馈功能
+        let currentFeedbackBubble = null;
+
+        // 点击关闭按钮显示负反馈气泡
+        document.querySelectorAll('.card-close-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const cardId = btn.dataset.card;
+                const bubble = btn.parentElement.querySelector('.feedback-bubble');
+                
+                // 关闭其他气泡
+                if (currentFeedbackBubble && currentFeedbackBubble !== bubble) {
+                    currentFeedbackBubble.classList.remove('active');
+                }
+                
+                // 切换当前气泡
+                bubble.classList.toggle('active');
+                currentFeedbackBubble = bubble.classList.contains('active') ? bubble : null;
+            });
+        });
+
+        // 点击标签切换选中状态
+        document.querySelectorAll('.feedback-tag').forEach(tag => {
+            tag.addEventListener('click', (e) => {
+                e.stopPropagation();
+                tag.classList.toggle('selected');
+            });
+        });
+
+        // 点击确定按钮
+        document.querySelectorAll('.feedback-confirm').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const bubble = btn.closest('.feedback-bubble');
+                const cardId = bubble.dataset.card;
+                const card = document.getElementById(cardId);
+                
+                // 隐藏气泡
+                bubble.classList.remove('active');
+                currentFeedbackBubble = null;
+                
+                // 隐藏卡片（带动画）
+                card.style.opacity = '0';
+                card.style.transform = 'scale(0.95)';
+                setTimeout(() => {
+                    card.style.maxHeight = '0';
+                    card.style.marginTop = '0';
+                    card.style.marginBottom = '0';
+                    card.style.padding = '0';
+                    card.style.overflow = 'hidden';
+                }, 200);
+            });
+        });
+
+        // 点击页面其他区域关闭气泡
+        document.addEventListener('click', (e) => {
+            if (currentFeedbackBubble && !e.target.closest('.feedback-bubble') && !e.target.closest('.card-close-btn')) {
+                currentFeedbackBubble.classList.remove('active');
+                currentFeedbackBubble = null;
+            }
+        });
+    </script>
+</body>
+</html>
